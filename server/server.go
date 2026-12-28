@@ -222,9 +222,15 @@ func RandomTokenLength(length int) OptionFn {
 	}
 }
 
-// Purge sets purge days and option
+// MaxPurgeDays is the largest number of days that fits in a time.Duration
+const MaxPurgeDays = int(maxDays)
+
+// Purge sets purge days and option, more than MaxPurgeDays days means that nothing is purged
 func Purge(days, interval int) OptionFn {
 	return func(srvr *Server) {
+		if days > MaxPurgeDays {
+			return
+		}
 		srvr.purgeDays = time.Duration(days) * time.Hour * 24
 		srvr.purgeInterval = time.Duration(interval) * time.Hour
 	}

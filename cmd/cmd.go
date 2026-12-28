@@ -215,7 +215,7 @@ var globalFlags = []cli.Flag{
 	},
 	&cli.IntFlag{
 		Name:    "purge-interval",
-		Usage:   "interval in hours to run the automatic purge for",
+		Usage:   "interval in hours to run the automatic purge for, nothing is purged without it (not used by storj)",
 		Value:   0,
 		EnvVars: []string{"PURGE_INTERVAL"},
 	},
@@ -495,6 +495,9 @@ func New() *Cmd {
 			} else if store, err := storage.NewS3Storage(c.Context, c.String("s3-credentials-type"), c.String("aws-access-key"), c.String("aws-secret-key"), bucket, purgeDays, c.String("s3-region"), c.String("s3-endpoint"), c.Bool("s3-no-multipart"), c.Bool("s3-path-style"), logger); err != nil {
 				return err
 			} else {
+				if notice := s3PurgeNotice(purgeDays, purgeInterval); notice != "" {
+					logger.Println(notice)
+				}
 				options = append(options, server.UseStorage(store))
 			}
 		case "gdrive":
@@ -548,5 +551,18 @@ func New() *Cmd {
 
 	return &Cmd{
 		App: app,
+	}
+}
+
+func s3PurgeNotice(days, interval int) string {
+	switch {
+	case days <= 0:
+		return ""
+	case days > server.MaxPurgeDays:
+		return fmt.Sprintf("purge-days is larger than %d: uploads are never deleted from the bucket", server.MaxPurgeDays)
+	case interval <= 0:
+		return fmt.Sprintf("purge-days is %d but purge-interval is not set: expired uploads are not deleted from the bucket", days)
+	default:
+		return fmt.Sprintf("uploads older than %d days are deleted from the bucket every %d hours", days, interval)
 	}
 }

@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	"github.com/dutchcoders/transfer.sh/server/storage"
 	"github.com/gorilla/mux"
@@ -111,5 +113,19 @@ func (s *suiteMaxDays) TestIgnoredMaxDays(c *C) {
 
 		code, _ := s.post(c, v, "hello.txt")
 		c.Assert(code, Equals, http.StatusOK, Commentf("POST Max-Days: %q", v))
+	}
+}
+
+func (s *suiteMaxDays) TestPurgeDaysOverflow(c *C) {
+	for days, want := range map[int]time.Duration{
+		14:               14 * 24 * time.Hour,
+		MaxPurgeDays:     time.Duration(MaxPurgeDays) * 24 * time.Hour,
+		MaxPurgeDays + 1: 0,
+		213504:           0, // wraps around to 25 minutes
+		math.MaxInt32:    0,
+	} {
+		srvr, err := New(Purge(days, 1))
+		c.Assert(err, IsNil)
+		c.Check(srvr.purgeDays, Equals, want, Commentf("purge-days %d", days))
 	}
 }

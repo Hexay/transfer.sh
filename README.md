@@ -220,13 +220,25 @@ clamav-host | host for clamav feature                                           
 perform-clamav-prescan | prescan every upload using clamav (clamav-host must be local clamd unix socket)    |                       | PERFORM_CLAMAV_PRESCAN        |
 rate-limit | request per minute                                                                     |                               | RATE_LIMIT                    |
 max-upload-size | max upload size in kilobytes                                                      |                               | MAX_UPLOAD_SIZE               |
-purge-days | number of days after the uploads are purged automatically                              |                               | PURGE_DAYS                    |   
-purge-interval | interval (hours) to run automatic purge for (excluding S3 and Storj)               |                               | PURGE_INTERVAL                |   
+purge-days | number of days after the uploads are purged automatically (also needs `purge-interval`, except for Storj) |                               | PURGE_DAYS                    |   
+purge-interval | interval (hours) to run automatic purge for (not used by Storj)                    |                               | PURGE_INTERVAL                |   
 random-token-length | length of random token for upload path (double the size for delete path)      | 6                             | RANDOM_TOKEN_LENGTH           |   
 
 If you want to use TLS using lets encrypt certificates, set lets-encrypt-hosts to your domain, set tls-listener to :443 and enable force-https.
 
 If you want to use TLS using your own certificates, set tls-listener to :443, force-https, tls-cert-file and tls-private-key.
+
+### Purging uploads on S3
+
+With both `purge-days` and `purge-interval` set, transfer.sh lists the bucket at every interval and deletes the uploads that are older than `purge-days`. Without `purge-interval` nothing is deleted: `purge-days` then only sets the `Expires` header of new uploads, which is a caching header.
+
+- The credentials need the `s3:ListBucket`, `s3:GetObject` and `s3:DeleteObject` permissions.
+- An upload with a longer `Max-Days` is deleted after `purge-days` too, as with the local storage.
+- Uploads of every transfer.sh server that uses the bucket are deleted, even if that server has no purge settings or a longer `purge-days`. Give each server its own bucket if they should differ. The same goes for copies of uploads and their `.metadata` in a top-level folder. Other objects in the bucket are left alone.
+- In a bucket with versioning, the old versions stay until a lifecycle rule removes them.
+- Every run lists the whole bucket, with one request per 1,000 objects (an upload is two objects). An interval of `24` is enough for most buckets.
+
+As an alternative, leave `purge-interval` unset and add a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html) that expires objects after a number of days. The rule applies to everything in the bucket, so use a bucket that holds only uploads.
 
 <br />
 

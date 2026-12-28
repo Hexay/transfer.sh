@@ -80,12 +80,6 @@ func (s *S3Storage) Head(ctx context.Context, token string, filename string) (co
 	return
 }
 
-// Purge cleans up the storage
-func (s *S3Storage) Purge(context.Context, time.Duration) (err error) {
-	// NOOP expiration is set at upload time
-	return nil
-}
-
 // IsNotExist indicates if a file doesn't exist on storage
 func (s *S3Storage) IsNotExist(err error) bool {
 	if err == nil {
@@ -125,26 +119,7 @@ func (s *S3Storage) Get(ctx context.Context, token string, filename string, rng 
 
 // Delete removes a file from storage
 func (s *S3Storage) Delete(ctx context.Context, token string, filename string) (err error) {
-	metadata := fmt.Sprintf("%s/%s.metadata", token, filename)
-	deleteRequest := &s3.DeleteObjectInput{
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(metadata),
-	}
-
-	_, err = s.s3.DeleteObject(ctx, deleteRequest)
-	if err != nil {
-		return
-	}
-
-	key := fmt.Sprintf("%s/%s", token, filename)
-	deleteRequest = &s3.DeleteObjectInput{
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(key),
-	}
-
-	_, err = s.s3.DeleteObject(ctx, deleteRequest)
-
-	return
+	return s.deleteUpload(ctx, fmt.Sprintf("%s/%s", token, filename))
 }
 
 // Put saves a file on storage
@@ -166,6 +141,7 @@ func (s *S3Storage) Put(ctx context.Context, token string, filename string, read
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 	})
 
+	// Expires is only a caching header, S3 doesn't delete anything because of it: see Purge
 	var expire *time.Time
 	if s.purgeDays.Hours() > 0 {
 		expire = aws.Time(time.Now().Add(s.purgeDays))
